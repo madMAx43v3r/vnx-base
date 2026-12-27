@@ -83,29 +83,24 @@ size_t BufferInputStream::read(void* buf, size_t len) {
 
 
 void read(TypeInput& in, Buffer& value, const TypeCode* type_code, const uint16_t* code) {
-	uint32_t size = 0;
-	switch(code[0]) {
-		case CODE_LIST:
-		case CODE_ALT_LIST:
-			switch(code[1]) {
-				case CODE_INT8:
-				case CODE_UINT8:
-				case CODE_ALT_INT8:
-				case CODE_ALT_UINT8:
-					read(in, size);
-			}
-			if(code[0] == CODE_ALT_LIST) {
-				size = flip_bytes(size);
-			}
-			break;
-		default:
-			skip(in, type_code, code);
-	}
-	if(size) {
+	if((code[0] == CODE_LIST || code[0] == CODE_ALT_LIST) && is_equivalent<uint8_t>()(code + 1, type_code)) {
+		// Keep the native binary path free of intermediate allocations.
+		uint32_t size;
+		read(in, size);
+		if(code[0] == CODE_ALT_LIST) {
+			size = flip_bytes(size);
+		}
 		value.resize(size);
-		in.read((char*)value.data(), size);
-	} else {
-		value.clear();
+		if(size) {
+			in.read(value.data(), size);
+		}
+		return;
+	}
+	std::vector<uint8_t> bytes;
+	read(in, bytes, type_code, code);
+	value.resize(bytes.size());
+	if(!bytes.empty()) {
+		::memcpy(value.data(), bytes.data(), bytes.size());
 	}
 }
 
@@ -118,10 +113,7 @@ void write(TypeOutput& out, const Buffer& value, const TypeCode* type_code, cons
 }
 
 void read(std::istream& in, Buffer& value) {
-	std::vector<uint8_t> data;
-	read(in, data);
-	value.resize(data.size());
-	::memcpy(value.data(), data.data(), data.size());
+	read(in).to(value);
 }
 
 void write(std::ostream& out, const Buffer& value) {
