@@ -659,9 +659,61 @@ void read(TypeInput& in, std::string& string, const TypeCode* type_code, const u
 }
 
 template<>
+void read(TypeInput& in, std::vector<uint8_t>& vector, const TypeCode* type_code, const uint16_t* code) {
+	switch(code[0]) {
+		case CODE_STRING:
+		case CODE_ALT_STRING: {
+			std::string text;
+			read(in, text, type_code, code);
+			vector = from_hex_string(text);
+			return;
+		}
+		case CODE_LIST:
+		case CODE_ALT_LIST:
+			if(code[1] == CODE_DYNAMIC || code[1] == CODE_ALT_DYNAMIC) {
+				// JSON arrays contain individually typed values. Check before narrowing.
+				uint32_t size;
+				read(in, size);
+				if(code[0] == CODE_ALT_LIST) {
+					size = flip_bytes(size);
+				}
+				std::vector<uint8_t> bytes;
+				Variant item;
+				for(uint32_t i = 0; i < size; ++i) {
+					read(in, item, type_code, code + 1);
+					if(!item.is_ulong() && !item.is_long()) {
+						throw std::invalid_argument("expected integer byte");
+					}
+					const auto value = item.to<uint64_t>();
+					if(value > 255) {
+						throw std::invalid_argument("byte out of range");
+					}
+					bytes.push_back(uint8_t(value));
+				}
+				vector = std::move(bytes);
+				return;
+			}
+			break;
+		case CODE_NULL:
+		case CODE_ARRAY:
+		case CODE_ALT_ARRAY:
+		case CODE_MATRIX:
+		case CODE_ALT_MATRIX:
+		case CODE_IMAGE:
+		case CODE_ALT_IMAGE:
+		case CODE_DYNAMIC:
+		case CODE_ALT_DYNAMIC:
+			break;
+		default:
+			throw std::invalid_argument("expected hex string or byte array");
+	}
+	read_vector(in, vector, type_code, code);
+}
+
+template<>
 void read(TypeInput& in, std::vector<bool>& vector, const TypeCode* type_code, const uint16_t* code) {
 	std::vector<uint8_t> tmp;
-	vnx::read(in, tmp, type_code, code);
+	read_vector(in, tmp, type_code, code);
 	vector.resize(tmp.size());
 	for(size_t i = 0; i < tmp.size(); ++i) {
 		vector[i] = tmp[i];
@@ -696,6 +748,10 @@ const TypeCode* read_type_code(TypeInput& in, const uint16_t* code) {
 
 void read(std::istream& in, std::string& value) {
 	value = read(in).to_string_value();
+}
+
+void read(std::istream& in, std::vector<uint8_t>& value) {
+	read(in).to(value);
 }
 
 Variant read(std::istream& in) {

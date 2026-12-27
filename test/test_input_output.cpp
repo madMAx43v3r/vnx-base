@@ -124,6 +124,36 @@ int main() {
 		expect(tmp.to<Buffer>().as_string(), buffer.as_string());
 	VNX_TEST_END()
 	
+	VNX_TEST_BEGIN("byte input")
+	{
+		const std::vector<uint8_t> bytes = {0, 171, 255};
+		const std::string data("\0\xAB\xFF", 3);
+		for(const auto json : {"\"00abFF\"", "\"0x00ABff\"", "[0,171,255]"}) {
+			expect(from_string<std::vector<uint8_t>>(json), bytes);
+			expect(from_string<Buffer>(json).as_string(), data);
+			const auto value = from_string<Variant>(json);
+			expect(value.to<std::vector<uint8_t>>(), bytes);
+			expect(value.to<Buffer>().as_string(), data);
+		}
+		expect(Variant(bytes).to<Buffer>().as_string(), data);
+		expect(Variant(Buffer(data)).to<std::vector<uint8_t>>(), bytes);
+		expect(from_string<Buffer>("[]").size(), size_t(0));
+		expect(from_string<std::vector<uint8_t>>("\"\"").empty(), true);
+		expect(Variant("00abFF").to<std::string>(), std::string("00abFF"));
+		expect(Variant(std::string(192 * 1024, 'A')).to<Buffer>().size(), size_t(96 * 1024));
+		expect(from_string<std::vector<bool>>("[true,false]"), std::vector<bool>({true, false}));
+		for(const auto json : {"\"ABC\"", "\"GG\"", "[-1]", "[256]", "[1.5]", "[true]", "[\"2\"]", "{}", "true", "123"}) {
+			bool rejected = false;
+			try {
+				from_string<Buffer>(json);
+			} catch(const std::exception&) {
+				rejected = true;
+			}
+			expect(rejected, true);
+		}
+	}
+	VNX_TEST_END()
+
 	VNX_TEST_BEGIN("memory")
 		Memory memory;
 		::memcpy(memory.add_chunk(test_string.size()), test_string.c_str(), test_string.size());

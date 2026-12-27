@@ -555,6 +555,10 @@ void read(TypeInput& in, std::vector<T>& vector, const TypeCode* type_code, cons
 	read_vector(in, vector, type_code, code);
 }
 
+/// Byte vectors also accept hex strings and dynamic lists of byte values.
+template<>
+void read(TypeInput& in, std::vector<uint8_t>& vector, const TypeCode* type_code, const uint16_t* code);
+
 /// Same as read_vector<T>() with T = std::vector<T> (specialization for std::vector<bool> fuckup)
 template<>
 void read(TypeInput& in, std::vector<bool>& vector, const TypeCode* type_code, const uint16_t* code);
@@ -820,6 +824,9 @@ inline void read(std::istream& in, float64_t& value) { read_float(in, value); }
  * Example: string_without_quotes_and_no_whitespace
  */
 void read(std::istream& in, std::string& value);
+
+/// Reads a hex string or an array of integers in the range 0..255.
+void read(std::istream& in, std::vector<uint8_t>& value);
 
 /** \brief Reads a JSON value from the input stream.
  * 
